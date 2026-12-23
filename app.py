@@ -67,14 +67,25 @@ st.markdown(
 # ----------------------------------------------------------------------------
 # Loading helpers (cached)
 # ----------------------------------------------------------------------------
-@st.cache_resource(show_spinner="Training models for the first time…")
+@st.cache_resource(show_spinner="Loading or retraining models…")
 def load_artifacts():
-    """Load trained models. If they don't exist yet, train them automatically."""
-    if not (ART / "models.joblib").exists():
+    """Load trained models; retrain on this environment if loading fails."""
+    models_path = ART / "models.joblib"
+    metrics_path = ART / "metrics.json"
+
+    if not models_path.exists() or not metrics_path.exists():
         subprocess.run([sys.executable, str(BASE / "train_model.py")], check=True)
-    models = joblib.load(ART / "models.joblib")
-    with open(ART / "metrics.json") as f:
-        metrics = json.load(f)
+
+    try:
+        models = joblib.load(models_path)
+        with open(metrics_path) as f:
+            metrics = json.load(f)
+    except (TypeError, ValueError, EOFError, AttributeError, KeyError):
+        subprocess.run([sys.executable, str(BASE / "train_model.py")], check=True)
+        models = joblib.load(models_path)
+        with open(metrics_path) as f:
+            metrics = json.load(f)
+
     return models, metrics
 
 
@@ -405,12 +416,12 @@ else:
         Pima Indians Diabetes dataset (768 female patients, ≥21 years old).
 
         #### How it works
-        1. **Cleaning** – zeros in Glucose, Blood Pressure, Skin Thickness, Insulin and BMI are
+1. **Cleaning** – zeros in Glucose, Blood Pressure, Skin Thickness, Insulin and BMI are
            biologically impossible, so they are treated as *missing* and filled with the median.
-        2. **Scaling** – features are standardised so models like SVM and Logistic Regression behave well.
-        3. **Training** – Logistic Regression, Decision Tree, Random Forest and SVM are trained in a
+2. **Scaling** – features are standardised so models like SVM and Logistic Regression behave well.
+3. **Training** – Logistic Regression, Decision Tree, Random Forest and SVM are trained in a
            single scikit-learn `Pipeline` (imputer → scaler → model).
-        4. **Selection** – the best model is picked by 5-fold cross-validated ROC-AUC.
+4. **Selection** – the best model is picked by 5-fold cross-validated ROC-AUC.
 
         #### Feature guide
         | Feature | Meaning |
